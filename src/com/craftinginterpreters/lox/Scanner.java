@@ -24,40 +24,111 @@ class Scanner {
   }
 
   private void addToken(TokenType type, Object literal) {
+    /*build lexeme */
     String text = src.substring(start, curr);
     tokens.add(new Token(type, text, literal, line));
   }
 
-
   private void addToken(TokenType type) { addToken(type, null); }
-
-  private char advance() { return src.charAt(+1); }
-  
-  private Boolean isEnd () {
-    return curr == src.length();
+  /*compare by ascii value */
+  private boolean isDigit(char c) { return (c >= '0' && c <= '9'); }
+  private char advance() { return src.charAt(curr++); }
+  private boolean isEnd() { return curr == src.length(); }
+  private boolean isNext(char ch) {
+    if (isEnd() || src.charAt(curr) != ch)
+      return false;
+    curr++;
+    return true;
   }
-  private Boolean isNext(char ch) {
-     if(isEnd() || src.charAt(curr) != ch) return false;
-     curr++;
-     return true;
-  }
- private char peek() {
+  private char peek() {
+    if (isEnd())
+      return '\0';
     return src.charAt(curr);
   }
+  private char peekNext() {
+    if (curr + 1 < src.length())
+      return src.charAt(curr + 1);
+    return '\0';
+  }
+  private void consumeString() {
+    while (!isEnd() && peek() != '"') {
+      if (peek() == '\n')
+        line++;
+      advance();
+    }
+    if (isEnd()) {
+      Lox.error(line, "Unterminated string ");
+      return;
+    }
+    advance();
+    String value = src.substring(start + 1, curr - 1);
+    addToken(STRING, value);
+  }
+
+  private void consumeNumber() {
+    while (!isEnd() && isDigit(peek())) {
+      advance();
+    }
+    if (peek() == '.' && isDigit(peekNext())) {
+      advance();
+      while (!isEnd() && isDigit(peek())) {
+        advance();
+      }
+    }
+    String str = src.substring(start, curr);
+    double number = Double.parseDouble(str);
+    addToken(NUMBER, number);
+  }
+  /*number or char*/
+  private boolean isAlpha(char c) {
+    return (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z');
+  }
+  private boolean isUnderScore(char c) { return c == '_'; }
+
+  private void consumeIdentifier() {
+    while (!isEnd() &&
+           (isAlpha(peek()) || isUnderScore(peek()) || isDigit(peek()))) {
+      advance();
+    }
+    addToken(IDENTIFIER);
+  }
+  private void consumeSlash() {
+    if (peek() == '/') {
+      while (!isEnd() && peek() != '\n')
+        advance();
+    } else if (peek() == '*') {
+      advance();
+      while (!isEnd() && !(peek() == '*' && peekNext() == '/')) {
+        if (peek() == '\n')
+          line++;
+        advance();
+      }
+
+      /*error*/ if (isEnd()) {
+        Lox.error(line, "Utrminated comment");
+      } else {
+        advance();
+        advance();
+      }
+    } else
+      addToken(SLASH);
+  }
+
+
   private void scanToken() {
     char c = advance();
 
     switch (c) {
-    case '(':
+    case ')':
       addToken(RIGHT_PAREN);
       break;
-    case ')':
+    case '(':
       addToken(LEFT_PAREN);
       break;
-    case '{':
+    case '}':
       addToken(RIGHT_BRACE);
       break;
-    case '}':
+    case '{':
       addToken(LEFT_BRACE);
       break;
     case ',':
@@ -70,18 +141,7 @@ class Scanner {
       addToken(SEMICOLON);
       break;
     case '/':
-        //consume comment 
-        if(isNext('/')) {
-            while(!isEnd() && peek() != '\n') advance();
-            break;
-        }
-        else if(isNext('*')) {  //TODO: if it's not '*',then i have consumed one extra char 
-                                   //that needed to be back to the src  
-            char prev = '/'; //garabge value at first
-            while(!isEnd() && !(prev == '*' && peek() != '/') ) {prev = src.charAt(curr); if(prev == '\n') line++; advance();}
-            break;
-        }
-      addToken(SLASH);
+      consumeSlash();
       break;
     case '*':
       addToken(STAR);
@@ -96,22 +156,34 @@ class Scanner {
       addToken(isNext('=') ? EQUAL_EQUAL : EQUAL);
       break;
     case '!':
-        addToken(isNext('=') ? BANG_EQUAL : BANG);
-        break;
+      addToken(isNext('=') ? BANG_EQUAL : BANG);
+      break;
     case '<':
-        addToken(isNext('=') ? LESS_EQUAL : LESS);
-        break;
+      addToken(isNext('=') ? LESS_EQUAL : LESS);
+      break;
     case '>':
-        addToken(isNext('=') ? GREATER_EQUAL : GREATER);
-        break; 
+      addToken(isNext('=') ? GREATER_EQUAL : GREATER);
+      break;
     case '\n':
-        line++;
-        break; 
+      line++;
+      break;
     case ' ':
     case '\t':
-    break;         
-    default:  
-    Lox.error(line, "Unexpected character");
+      break;
+    case '"':
+      consumeString();
+      break;
+    default:
+      if (isDigit(c)) {
+        consumeNumber();
+        break;
+      } else if (isUnderScore(c) || isAlpha(c)) {
+        consumeIdentifier();
+        break;
+      }
+      /*unkwon */
+      Lox.error(line, "Unexpected character");
+      break;
     }
   }
 }
