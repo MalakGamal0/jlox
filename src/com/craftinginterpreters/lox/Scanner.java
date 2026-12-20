@@ -2,27 +2,53 @@ package com.craftinginterpreters.lox;
 
 import static com.craftinginterpreters.lox.TokenType.*;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 class Scanner {
   private final String src;
   private final List<Token> tokens = new ArrayList<>();
-
+ private static final Map<String, TokenType> isKeyword  = new HashMap<>();  
   private int line = 1;
   private int start = 0;
   private int curr = 0;
   Scanner(String src) { this.src = src; }
 
+  static {
+    /*AND, CLASS, ELSE, FALSE, FUN, FOR, IF, NIL, OR,
+  PRINT, RETURN, SUPER, THIS, TRUE, VAR, WHILE,
+     */
+    isKeyword.put("and", AND);
+    isKeyword.put("class", CLASS);
+    isKeyword.put("else", ELSE);
+    isKeyword.put("false", FALSE);
+    isKeyword.put("fun", FUN);
+    isKeyword.put("for", FOR);
+    isKeyword.put("if", IF);
+    isKeyword.put("nil", NIL);
+    isKeyword.put("or", OR);
+    isKeyword.put("print", PRINT);
+    isKeyword.put("return", RETURN);
+    isKeyword.put("super", SUPER);
+    isKeyword.put("this", THIS);
+    isKeyword.put("true", TRUE);
+    isKeyword.put("var", VAR);
+    isKeyword.put("while", WHILE);
+  }
   public List<Token> scanTokens() {
     while (!isEnd()) {
       start = curr;
       scanToken();
     }
+    /*at the end */
     tokens.add(new Token(EOF, "", null, line));
     return tokens;
   }
-
+  /*Strings, Numbers */
   private void addToken(TokenType type, Object literal) {
     /*build lexeme */
     String text = src.substring(start, curr);
@@ -57,7 +83,7 @@ class Scanner {
       advance();
     }
     if (isEnd()) {
-      Lox.error(line, "Unterminated string ");
+      Lox.error(line, "Unterminated string");
       return;
     }
     advance();
@@ -90,30 +116,39 @@ class Scanner {
            (isAlpha(peek()) || isUnderScore(peek()) || isDigit(peek()))) {
       advance();
     }
-    addToken(IDENTIFIER);
+    String value = src.substring(start, curr);
+    TokenType token = isKeyword.get(value);
+    if(token == null) token = IDENTIFIER;
+     addToken(IDENTIFIER);
   }
   private void consumeSlash() {
     if (peek() == '/') {
       while (!isEnd() && peek() != '\n')
         advance();
     } else if (peek() == '*') {
+      int depth = 1;
       advance();
-      while (!isEnd() && !(peek() == '*' && peekNext() == '/')) {
-        if (peek() == '\n')
-          line++;
-        advance();
+      while (!isEnd() && depth > 0) {
+        if (peek() == '/' && peekNext() == '*') {
+          depth++;
+          advance();
+          advance();
+        } else if (peek() == '*' && peekNext() == '/') {
+            depth--;
+            advance();
+            advance();
+        } else {
+          if (peek() == '\n')
+            line++;
+            advance();
+        }
       }
-
-      /*error*/ if (isEnd()) {
-        Lox.error(line, "Utrminated comment");
-      } else {
-        advance();
-        advance();
+      if (depth > 0) {
+        Lox.error(line, "Unterminated comment");
       }
     } else
       addToken(SLASH);
   }
-
 
   private void scanToken() {
     char c = advance();
